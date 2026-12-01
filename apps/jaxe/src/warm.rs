@@ -14,7 +14,7 @@ use jaxe_hle::known_pipelines as known;
 
 /// Pipelines a process makes before another takes its place: the compiler's
 /// and the translations' memory goes with it.
-const AT_ONCE: usize = 40;
+const AT_ONCE: usize = 80;
 /// A pipeline that takes longer is taken for one the compiler hangs on.
 const LONGEST: Duration = Duration::from_secs(180);
 
@@ -79,7 +79,7 @@ pub fn run(jobs: Option<usize>, limit: Option<usize>, again: bool, used: bool, t
     let early: HashSet<&str> = early.lines().collect();
     let all = select_pipelines(&keys, &done, &bad, &early, again, used, limit);
     let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let jobs = jobs.unwrap_or(cores * 2 / 3).max(1);
+    let jobs = jobs.unwrap_or(cores).max(1);
     println!(
         "{} pipelines known, {} made before ({fingerprint}), {} bad; {} to make, {jobs} processes",
         keys.len(),
@@ -189,7 +189,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 fn start_worker(these: &[usize]) -> Result<Child> {
     use std::os::windows::process::CommandExt;
-    const IDLE_PRIORITY_CLASS: u32 = 0x40;
+    const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x4000;
     let exe = std::env::current_exe().context("could not locate the warm worker executable")?;
     let list: Vec<String> = these.iter().map(usize::to_string).collect();
     Command::new(&exe)
@@ -197,7 +197,7 @@ fn start_worker(these: &[usize]) -> Result<Child> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .creation_flags(IDLE_PRIORITY_CLASS)
+        .creation_flags(BELOW_NORMAL_PRIORITY_CLASS)
         .spawn()
         .with_context(|| format!("could not spawn {}", exe.display()))
 }

@@ -772,12 +772,12 @@ fn next(screens_only: bool) -> Arc<Pending> {
 }
 
 /// How many workers make pipelines: `asked` (`JAXE_PIPELINE_WORKERS`, 1 to
-/// 64), else two thirds of the logical processors, 2 to 16. They run below the
+/// 64), else all logical processors up to 32. They run below the
 /// title's own threads, and a cold cache queues hundreds at once.
 fn worker_count(asked: Option<usize>, processors: usize) -> usize {
     match asked {
         Some(n) => n.clamp(1, 64),
-        None => (processors * 2 / 3).clamp(2, 16),
+        None => processors.clamp(2, 32),
     }
 }
 
@@ -812,10 +812,9 @@ fn spawn_worker(screens_only: bool) -> bool {
         .name(format!("jaxe-pipelines-{slot}"))
         .spawn(move || {
             WORKER_SLOT.set(slot);
-            // Below the title's own threads (loading, recording),
-            // and the streaming one, which is below normal itself
-            // (`JAXE_PIPELINE_LOWEST=0`: level with it, as before).
-            let lowest = !screens_only && std::env::var_os("JAXE_PIPELINE_LOWEST").is_none_or(|v| v != "0");
+            // Below the title's own threads (`THREAD_PRIORITY_BELOW_NORMAL`) so
+            // hybrid P+E cores both compile shaders (`JAXE_PIPELINE_LOWEST=1` drops to LOWEST).
+            let lowest = !screens_only && std::env::var_os("JAXE_PIPELINE_LOWEST").is_some_and(|v| v == "1");
             // SAFETY: a plain call on our own thread.
             unsafe {
                 use windows::Win32::System::Threading::*;
@@ -876,8 +875,8 @@ mod tests {
     #[test]
     fn worker_count_follows_the_processors_and_the_switch() {
         assert_eq!(worker_count(None, 1), 2);
-        assert_eq!(worker_count(None, 24), 16);
-        assert_eq!(worker_count(None, 64), 16);
+        assert_eq!(worker_count(None, 24), 24);
+        assert_eq!(worker_count(None, 64), 32);
         assert_eq!(worker_count(Some(0), 24), 1);
         assert_eq!(worker_count(Some(20), 24), 20);
     }

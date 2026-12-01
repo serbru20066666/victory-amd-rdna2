@@ -152,9 +152,9 @@ function Get-Tier($hw, $s, [bool]$NoMod = $false) {
     # Upload spares stay 128 MB: at 8/24 MB every frame made its upload memory anew (~330 buffers a
     # second, GBs zeroed), which cost p10 fps and slow frames and raised peak RAM, not lowered it.
     $e.JAXE_SEND_SPARE_MB = 128; $e.JAXE_SCRATCH_SPARE_MB = 128
-    # CPU: worker threads by core count (6-core parts keep 2 pipeline workers, the game needs the rest).
+    # CPU: use all logical threads (up to 32) for runtime pipeline workers on high-core CPUs.
     $t = $hw.Threads
-    $e.JAXE_PIPELINE_WORKERS = [math]::Max(2, [math]::Min(6, [int]($t / 4)))
+    $e.JAXE_PIPELINE_WORKERS = [math]::Max(2, [math]::Min(32, [int]$t))
     # List translation: more threads on big CPUs (4 cannot keep up there), fewer on smaller ones.
     if ($t -ge 16) { $e.JAXE_THIN_THREADS = 8; $e.JAXE_LAND_THREADS = 4 }
     elseif ($t -ge 12) { $e.JAXE_THIN_THREADS = 6 }
@@ -370,12 +370,12 @@ function Start-Game($s, $hw) {
 # Run from $Root; the game folder comes from JAXE_GAME_DIR (set by Set-GameEnv) and is expanded inside
 # quotes, so spaces, &, ^ and % in folder names are safe. Deletes itself when done.
 function New-PrepCmd($hw, $pause) {
-    $jobs = [math]::Max(2, [int]($hw.Threads * 2 / 3))
+    $jobs = [math]::Max(2, [int]$hw.Threads)
     $cmd = Join-Path $env:TEMP "jaxe-prep-$(Get-Random).cmd"
     $end = if ($pause) { @('echo.', 'echo Done. You can close this window.', 'pause') } else { @() }
     @('@echo off', 'title Preparing shaders (first time after an update: several minutes)',
       'echo Step 1/2: translating shaders (skips what is done)...',
-      ".\jaxe.exe shaders `"%JAXE_GAME_DIR%\shaders.rpf`" `"%JAXE_GAME_DIR%\$GameExeName`"",
+      ".\jaxe.exe shaders --jobs $jobs `"%JAXE_GAME_DIR%\shaders.rpf`" `"%JAXE_GAME_DIR%\$GameExeName`"",
       'echo Step 2/2: compiling pipelines (skips what is done)...',
       ".\jaxe.exe warm --jobs $jobs") + $end + @('(goto) 2>nul & del "%~f0"') | Set-Content -LiteralPath $cmd -Encoding ASCII
     $cmd

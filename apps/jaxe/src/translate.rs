@@ -420,7 +420,7 @@ pub fn precompile(paths: Vec<PathBuf>, jobs: Option<usize>, list: Option<PathBuf
     let paths = crate::default_paths(paths)?;
     let threads = worker_threads(jobs);
     let started = std::time::Instant::now();
-    let seen = Mutex::new(HashSet::new());
+    let seen: [Mutex<HashSet<blake3::Hash>>; 64] = std::array::from_fn(|_| Mutex::new(HashSet::new()));
     let done = AtomicUsize::new(0);
     let failed = Mutex::new(BTreeMap::<String, (usize, String)>::new());
     let lines = Mutex::new(Vec::<String>::new());
@@ -435,7 +435,8 @@ pub fn precompile(paths: Vec<PathBuf>, jobs: Option<usize>, list: Option<PathBuf
                         while let Some(job) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
                             let Some(bytes) = job.bytes() else { continue };
                             let hash = blake3::hash(&bytes);
-                            if !lock(&seen).insert(hash) {
+                            let bucket = (hash.as_bytes()[0] & 63) as usize;
+                            if !lock(&seen[bucket]).insert(hash) {
                                 continue;
                             }
                             match jaxe_hle::modules::d3d12x::precompile(&bytes) {
