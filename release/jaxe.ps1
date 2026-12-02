@@ -1,4 +1,4 @@
-﻿# jaxe launcher: detects the PC, picks settings for a steady 30 fps, runs the game.
+# jaxe launcher: detects the PC, picks settings for a steady 30 fps, runs the game.
 # Settings live in jaxe.ini beside this file; every run writes logs\run-<time>.log and settings-<time>.txt.
 param([switch]$NoGui, [switch]$Warm)
 $ErrorActionPreference = 'Stop'
